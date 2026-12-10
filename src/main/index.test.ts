@@ -452,11 +452,29 @@ describe('rsync progress', () => {
     expect(onPercent).toHaveBeenLastCalledWith(100);
   });
 
-  it('derives overall % from to-check counts (rsync 2.6.9)', () => {
+  it('derives overall % from to-check counts that go down (rsync 2.6.9)', () => {
     const onPercent = vi.fn();
     const parse = makeRsyncProgressParser(ancient, onPercent);
-    parse('somefile.jpg\n  123 100%  0.5MB/s (xfer#1, to-check=75/100)');
+    parse('somefile.jpg\n  123 100%  0.5MB/s (xfer#1, to-check=99/100)');
+    expect(onPercent).not.toHaveBeenCalled(); // direction not known yet
+    parse('other.jpg\n  123 100%  0.5MB/s (xfer#2, to-check=75/100)');
     expect(onPercent).toHaveBeenLastCalledWith(25);
+    parse('last.jpg\n  123 100%  0.5MB/s (xfer#3, to-check=0/100)');
+    expect(onPercent).toHaveBeenLastCalledWith(100);
+  });
+
+  it('derives overall % from to-check counts that go up (macOS openrsync)', () => {
+    const onPercent = vi.fn();
+    const parse = makeRsyncProgressParser(openrsync, onPercent);
+    parse('a/f1\n  200000 100%  50MB/s 0:00:00 (xfer#1, to-check=2/27)');
+    parse('a/f1\n  200000 100%  50MB/s 0:00:00 (xfer#1, to-check=2/27)'); // repeated line
+    expect(onPercent).not.toHaveBeenCalled();
+    parse('a/f2\n  200000 100%  50MB/s 0:00:00 (xfer#2, to-check=3/27)');
+    expect(onPercent).toHaveBeenLastCalledWith(11);
+    parse('b/g12\n  1000 100%  1MB/s 0:00:00 (xfer#24, to-check=27/27)');
+    expect(onPercent).toHaveBeenLastCalledWith(100);
+    const reported = onPercent.mock.calls.map(([pct]) => pct);
+    expect(reported).toEqual([...reported].sort((a, b) => a - b));
   });
 
   it('ignores bouncing per-file % when progress2 is unavailable', () => {

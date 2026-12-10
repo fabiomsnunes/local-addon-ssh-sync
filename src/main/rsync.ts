@@ -97,19 +97,36 @@ export function rsyncProgressArgs(rsync: RsyncInfo): string[] {
 
 // Parse rsync progress output into an overall percentage.
 // - rsync >= 3.1 (--info=progress2): "  1,234,567  42%  ..." is overall — use directly.
-// - rsync 2.6.9 (--progress): per-file % bounces, but "to-check=remaining/total"
-//   after each file gives a stable overall estimate.
+// - rsync 2.6.9 and openrsync (--progress): per-file % bounces, but
+//   "to-check=N/total" after each file gives a stable overall estimate. The two
+//   disagree on N: rsync 2.6.9 counts the files still to check (down to 0),
+//   macOS's openrsync counts the files already checked (up to total). Their
+//   version strings don't tell them apart reliably, so the direction is read
+//   from the counter itself: nothing is reported until two different values
+//   arrive. Create one parser per rsync run: it keeps that run's counter.
 export function makeRsyncProgressParser(
   rsync: RsyncInfo,
   onPercent: (pct: number) => void,
 ): (chunk: string) => void {
+  let firstCount: number | null = null;
+  let countsUp: boolean | null = null;
+
   return (chunk: string) => {
     const toCheck = chunk.match(/to-check=(\d+)\/(\d+)/g);
     if (toCheck && toCheck.length) {
       const m = toCheck[toCheck.length - 1].match(/to-check=(\d+)\/(\d+)/)!;
-      const remaining = parseInt(m[1], 10);
+      const count = parseInt(m[1], 10);
       const total = parseInt(m[2], 10);
-      if (total > 0) onPercent(Math.round(((total - remaining) / total) * 100));
+      if (total <= 0) return;
+      if (countsUp === null) {
+        if (firstCount === null || count === firstCount) {
+          firstCount = count;
+          return;
+        }
+        countsUp = count > firstCount;
+      }
+      const done = countsUp ? count : total - count;
+      onPercent(Math.min(100, Math.max(0, Math.round((done / total) * 100))));
       return;
     }
     if (!rsync.supportsProgress2) return; // per-file % would bounce — skip
