@@ -242,6 +242,15 @@ export function safeRemoteRelPath(p: string): string | null {
   return `'${p}'`;
 }
 
+// A push writes as the SSH user, which on some hosts is not the user PHP runs
+// as: the server's folders then rely on group write (775 on uploads, cache)
+// for WordPress to keep writing. Copying this Mac's modes and group would
+// reset them, so a push keeps what the server has. New files get the source
+// mode masked by the server's umask and the group of their folder. The owner
+// of a replaced file is always the SSH user: rsync writes a temp file and
+// renames it, and only root can chown.
+export const KEEP_SERVER_PERMISSIONS = ['--no-perms', '--no-group'];
+
 // Pure builder for the push rsync invocation so the flag logic is unit-testable.
 // Selective pushes (files list) drop --delete: deletions are executed separately
 // (per checked row) so unchecked deletions are preserved on the remote.
@@ -255,7 +264,7 @@ export function buildPushRsyncArgs(opts: {
   mode?: 'newer' | 'all';
   filesFromPath?: string;
 }): string[] {
-  const args = ['-az'];
+  const args = ['-az', ...KEEP_SERVER_PERMISSIONS];
   if (opts.filesFromPath) {
     args.push(`--files-from=${opts.filesFromPath}`);
   } else {
