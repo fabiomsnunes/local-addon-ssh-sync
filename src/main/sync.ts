@@ -367,8 +367,11 @@ async function restorePushedFiles(
   const run = deps.runCommand;
   if (backup.localFilesBackup && deps.fs.existsSync(backup.localFilesBackup)) {
     const rsync = deps.resolveRsync();
+    // The backup was pulled with -a, so its modes are the server's own and go
+    // back as they were; its group is this Mac's, so the server keeps its own.
     await run(sync, rsync.bin, [
       '-a',
+      '--no-group',
       '-e',
       rsyncRemoteShell(connection),
       `${backup.localFilesBackup}/`,

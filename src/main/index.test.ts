@@ -702,6 +702,16 @@ describe('buildPushRsyncArgs', () => {
     remoteRoot: 'u@h:/var/www/x/',
   };
 
+  it("keeps the server's modes and groups in every mode", () => {
+    for (const args of [
+      buildPushRsyncArgs({ ...base, mode: 'all' }),
+      buildPushRsyncArgs({ ...base, mode: 'newer' }),
+      buildPushRsyncArgs({ ...base, mode: 'all', filesFromPath: '/tmp/files.txt' }),
+    ]) {
+      expect(args.slice(0, 3)).toEqual(['-az', '--no-perms', '--no-group']);
+    }
+  });
+
   it('full push keeps --delete', () => {
     const args = buildPushRsyncArgs({ ...base, mode: 'all' });
     expect(args).toContain('--delete');

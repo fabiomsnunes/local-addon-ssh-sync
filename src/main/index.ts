@@ -20,7 +20,13 @@ import {
   PushDiffRow,
 } from './types';
 import { validateEnvironment } from './validators';
-import { resolveRsync, parseItemizeOutput, parseVerboseDryRun, localPublicPath } from './rsync';
+import {
+  resolveRsync,
+  parseItemizeOutput,
+  parseVerboseDryRun,
+  localPublicPath,
+  KEEP_SERVER_PERMISSIONS,
+} from './rsync';
 import {
   openRemoteConnection,
   closeAllConnections,
@@ -379,7 +385,7 @@ async function previewPush(
 
     // %M carries the local file's mtime so we never stat thousands of files
     // in the main process (which would block Local's entire UI)
-    const args = ['-az', '--delete', '-n'];
+    const args = ['-az', ...KEEP_SERVER_PERMISSIONS, '--delete', '-n'];
     if (mode === 'newer') args.push('--update');
     // -8: names exactly as on disk, so the selected rows match the files a
     // selective push sends (escaped \#ooo names would match nothing)
